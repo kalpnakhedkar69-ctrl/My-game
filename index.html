@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Star Lane Dash</title>
+<meta name="claude:search" content="Star Lane Dash is a 3D space-themed typing practice game. Type the word shown to shoot each incoming rock before it hits your rocket. Words get longer as you go, and it shows typing speed and accuracy.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ecebff;--ink:#1c1950;--btn:#3f3aa8;--btnink:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0c0a24;--ink:#ecebff;--btn:#a7a2ff;--btnink:#0c0a24}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0c0a24;--ink:#ecebff;--btn:#a7a2ff;--btnink:#0c0a24}
+*{box-sizing:border-box}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{height:100%;margin:0;padding:10px;background:var(--bg);color:var(--ink);font-family:Fredoka,system-ui,sans-serif;display:flex;flex-direction:column;gap:8px;user-select:none;-webkit-user-select:none}
+h1{margin:0;font-size:1.4rem;text-align:center}
+main{flex:1;min-height:0;position:relative;width:100%;max-width:480px;margin:auto;border-radius:16px;overflow:hidden;background:#17143f;color:#fff;text-align:center}
+canvas{position:absolute;inset:0;touch-action:none}
+#score,#msg{position:absolute;left:0;right:0;pointer-events:none;font-weight:700;text-shadow:0 2px 6px #000}
+#score{top:10px;font-size:1.2rem}
+#msg{top:28%;font-size:1.7rem;white-space:pre-line}
+nav{display:flex;gap:10px;width:100%;max-width:480px;margin:auto}
+button{flex:1;padding:14px;font:700 1.4rem Fredoka,system-ui,sans-serif;border:0;border-radius:16px;background:var(--btn);color:var(--btnink);touch-action:manipulation}
+</style>
+<style>
+h1{font-size:1.1rem}
+#type{width:100%;max-width:480px;margin:0 auto;padding:12px;font:500 1.1rem Fredoka,system-ui,sans-serif;text-align:center;border:3px solid var(--btn);border-radius:14px;background:var(--bg);color:var(--ink)}
+main{flex:none;height:42vh;min-height:220px;margin:0 auto}
+#modes{display:flex;gap:8px;width:100%;max-width:480px;margin:0 auto}
+#modes button{padding:8px 4px;font-size:1rem;opacity:.5}
+#modes button[aria-pressed="true"]{opacity:1}
+@media (pointer:fine){main{height:70vh}}
+#word{position:absolute;left:0;right:0;top:40px;font-size:2.2rem;font-weight:700;letter-spacing:2px;text-shadow:0 2px 8px #000;pointer-events:none}
+#word b{color:#5dff9b}
+#word i{color:#ff6b6b;font-style:normal;text-decoration:underline}
+#msg{top:28%;font-size:1.3rem}
+h1{font-size:1.5rem;background:linear-gradient(90deg,#ff4fd8,#8b4dff,#16b8d6);-webkit-background-clip:text;background-clip:text;color:transparent}
+main{box-shadow:0 0 0 2px #8b4dff,0 0 22px #8b4dffaa}
+#type{border-color:#ff4fd8;box-shadow:0 0 14px #ff4fd877}
+#modes button{color:#fff}
+#modes button:nth-child(1){background:linear-gradient(135deg,#17824f,#11707f)}
+#modes button:nth-child(2){background:linear-gradient(135deg,#bd580f,#b02d6c)}
+#modes button:nth-child(3){background:linear-gradient(135deg,#b51f46,#5c23bd)}
+#word{text-shadow:0 0 14px #2ff3ff,0 2px 6px #000}
+</style>
+
+<style id="android-mobile-tuning">
+html,body{width:100%;height:100%;min-height:100%;overscroll-behavior:none}
+body{padding:8px;gap:7px}
+#type{font-size:16px;min-height:46px;user-select:text;-webkit-user-select:text}
+button{min-height:44px}
+main{height:42vh;height:42dvh;min-height:190px}
+@media(max-height:600px){main{height:34vh;height:34dvh;min-height:150px}body{gap:5px;padding:5px}}
+</style>
+
+</head>
+<body>
+<h1>Star Lane Dash</h1>
+<input id="type" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Tap here to start typing" aria-label="Type the word">
+<div id="modes"><button data-mode="easy" aria-pressed="true">Easy</button><button data-mode="hard" aria-pressed="false">Hard</button><button data-mode="impossible" aria-pressed="false">Impossible</button></div>
+<main id="stage"><div id="score"></div><div id="word"></div><div id="msg">Loading…</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// Try changing these!
+const ROCKET_COLOR = 0xff6b5e;
+const START_SECONDS = 9;   // time to type the first word
+
+const stage = document.getElementById("stage"), msg = document.getElementById("msg");
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+catch (e) { msg.textContent = "3D could not start.\nPlease reload."; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+// Sunset space sky
+const sk = document.createElement("canvas"); sk.width = 2; sk.height = 256;
+const sg = sk.getContext("2d"), grad = sg.createLinearGradient(0, 0, 0, 256);
+[[0, "#050318"], [.12, "#2a1165"], [.21, "#e0569c"], [.3, "#3a1a66"], [1, "#07041c"]].forEach(s => grad.addColorStop(s[0], s[1]));
+sg.fillStyle = grad; sg.fillRect(0, 0, 2, 256);
+scene.background = new THREE.CanvasTexture(sk);
+scene.fog = new THREE.Fog(0x3a1a66, 30, 80);
+const camera = new THREE.PerspectiveCamera(65, 1, .1, 200);
+camera.position.set(0, 5, 8);
+camera.lookAt(0, 0, -5);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x332f70, .9));
+const sun = new THREE.DirectionalLight(0xffffff, .7);
+sun.position.set(4, 8, 6);
+scene.add(sun);
+
+const mat = color => new THREE.MeshStandardMaterial({ color, flatShading: true });
+function mesh(geo, material, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z); parent.add(m); return m;
+}
+
+// Road and lane lines
+mesh(new THREE.BoxGeometry(7.4, .2, 120), mat(0x242063), 0, -1.2, -50);
+
+// Neon road edges
+for (const [x, color] of [[-3.7, 0x2ff3ff], [3.7, 0xff4fd8]])
+  mesh(new THREE.BoxGeometry(.18, .14, 120), new THREE.MeshBasicMaterial({ color }), x, -1.05, -50);
+
+// Planets
+const planet = (color, r, x, y) => mesh(new THREE.SphereGeometry(r, 32, 24), new THREE.MeshStandardMaterial({ color, fog: false }), x, y, -60);
+const ring = mesh(new THREE.TorusGeometry(6, .35, 8, 60), new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false }), -16, 11, -60);
+ring.rotation.set(1.9, .3, 0);
+planet(0xff8a5c, 4, -16, 11);
+planet(0x6fd8ff, 2.2, 17, 15);
+const dashGeo = new THREE.BoxGeometry(.1, .05, 2), dashMat = new THREE.MeshBasicMaterial({ color: 0x8f8bff });
+const dashes = [];
+for (let i = 0; i < 20; i++) for (const x of [-1.2, 1.2]) dashes.push(mesh(dashGeo, dashMat, x, -1.05, -i * 5));
+
+// Far stars
+const dots = [];
+for (let i = 0; i < 400; i++) dots.push((Math.random() - .5) * 120, Math.random() * 40 - 8, -Math.random() * 70);
+const sky = new THREE.BufferGeometry();
+sky.setAttribute("position", new THREE.Float32BufferAttribute(dots, 3));
+scene.add(new THREE.Points(sky, new THREE.PointsMaterial({ color: 0xffffff, size: .15, fog: false })));
+
+// Rocket (built upright, then tipped forward)
+const rocket = new THREE.Group(); scene.add(rocket);
+const red = mat(ROCKET_COLOR), cream = mat(0xfff4e0);
+mesh(new THREE.CylinderGeometry(.55, .55, 1.6, 16), red, 0, 0, 0, rocket);
+mesh(new THREE.ConeGeometry(.55, .9, 16), cream, 0, 1.25, 0, rocket);
+mesh(new THREE.BoxGeometry(2, .6, .12), cream, 0, -.6, 0, rocket);
+mesh(new THREE.BoxGeometry(.12, .6, .8), cream, 0, -.6, .6, rocket);
+mesh(new THREE.SphereGeometry(.27, 16, 12), mat(0x8fe3ff), 0, .3, .45, rocket);
+const flame = mesh(new THREE.ConeGeometry(.35, 1, 12), new THREE.MeshBasicMaterial({ color: 0xffb02e }), 0, -1.3, 0, rocket);
+flame.rotation.x = Math.PI;
+
+// Soft glow
+const gl = document.createElement("canvas"); gl.width = gl.height = 64;
+const gc = gl.getContext("2d"), rg = gc.createRadialGradient(32, 32, 0, 32, 32, 32);
+rg.addColorStop(0, "rgba(255,255,255,1)"); rg.addColorStop(1, "rgba(255,255,255,0)");
+gc.fillStyle = rg; gc.fillRect(0, 0, 64, 64);
+const glowTex = new THREE.CanvasTexture(gl);
+const glowMat = color => new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .8 });
+function glow(material, size, parent, y = 0) {
+  const s = new THREE.Sprite(material);
+  s.scale.set(size, size, 1); s.position.y = y; parent.add(s);
+}
+const starGlow = glowMat(0xffd23f);
+glow(glowMat(0xff8a20), 2.4, rocket, -1.6);
+rocket.rotation.x = -Math.PI / 2;
+
+// Typing game. Add your own words here!
+const WORDS = [
+  "sun cat map red sky box pen cup fan jet ant bus dog hat sea toy bag egg key bee cow owl pig top car ice leg lip mat net pot run".split(" "),
+  "star moon ship rock code game play light comet orbit laser pilot tree fish bird blue cake door frog gold hill kite lamp milk nest rain ring shoe snow wind book desk apple river cloud music tiger".split(" "),
+  "rocket planet galaxy keyboard computer asteroid universe monitor window garden orange pencil school friend summer winter market button printer network battery library holiday monkey jungle picture rainbow station".split(" "),
+  "astronaut programming constellation spaceship extraordinary technology adventure telescope encyclopedia imagination celebration independence mathematics environment communication electricity helicopter photography information discovery experiment satellite dictionary".split(" ")
+];
+// time: bigger number = slower rocks. from/to: which word lists to use
+const MODES = { easy: { time: 1.5, from: 0, to: 1 }, hard: { time: .8, from: 1, to: 2 }, impossible: { time: .55, from: 2, to: 3 } };
+let mode = "easy";
+const rock = mesh(new THREE.DodecahedronGeometry(1.1), mat(0xa87fd1));
+const beam = mesh(new THREE.BoxGeometry(.14, .14, 1), new THREE.MeshBasicMaterial({ color: 0x5dff9b }));
+const boom = new THREE.Sprite(glowMat(0xffb02e)); scene.add(boom);
+rock.visible = false;
+
+const input = document.getElementById("type"), wordBox = document.getElementById("word");
+let running = false, played = false, word = "", result = "", lane = 1, fx = 0, overAt = 0, best = 0;
+let score, lives, done, keys, hits, chars, started, travel, prevLen;
+function loadBest() {
+  try { best = Number(localStorage.getItem("sld-type-best-" + mode)) || 0; } catch (e) { best = 0; }
+}
+loadBest();
+
+function showWord() {
+  const v = input.value.toLowerCase();
+  let n = 0;
+  while (n < v.length && v[n] === word[n]) n++;
+  const rest = v.length > n ? "<i>" + word.charAt(n) + "</i>" + word.slice(n + 1) : word.slice(n);
+  wordBox.innerHTML = "<b>" + word.slice(0, n) + "</b>" + rest;
+}
+const used = new Set();   // words already shown in this game
+function nextWord() {
+  const list = WORDS[Math.min(MODES[mode].to, MODES[mode].from + Math.floor(done / 8))];
+  let pool = list.filter(x => !used.has(x));
+  if (!pool.length) { used.clear(); pool = list.filter(x => x !== word); }
+  const w = pool[Math.floor(Math.random() * pool.length)];
+  used.add(w);
+  word = w; lane = Math.floor(Math.random() * 3);
+  rock.position.set((lane - 1) * 2.4, 0, -50); rock.visible = true;
+  rock.material.color.setHex([0xa87fd1, 0xff7aa8, 0x5fc8ff, 0x7ee08a, 0xffb15c][done % 5]);
+  travel = Math.max(1.5 + w.length * .45, START_SECONDS - done * .2) * MODES[mode].time;
+  input.value = ""; prevLen = 0; showWord();
+}
+function start() {
+  if (running || performance.now() - overAt < 800) return;
+  running = played = true;
+  used.clear();
+  score = done = keys = hits = chars = 0; lives = 3; started = performance.now();
+  nextWord();
+}
+function flash(position) { boom.position.copy(position); fx = .35; }
+function zap() {
+  const p = rock.position;
+  beam.position.set((rocket.position.x + p.x) / 2, 0, p.z / 2);
+  beam.scale.z = Math.hypot(p.x - rocket.position.x, p.z);
+  beam.lookAt(p); beam.userData.on = true;
+  flash(p); burst(p);
+  score += word.length * 10; chars += word.length; done++;
+  nextWord();
+}
+function miss() {
+  lives--; beam.userData.on = false; flash(rocket.position); burst(rocket.position);
+  if (lives > 0) { nextWord(); return; }
+  running = false; rock.visible = false; overAt = performance.now();
+  const wpm = Math.round(chars / 5 / ((overAt - started) / 60000));
+  const accuracy = keys ? Math.round(hits / keys * 100) : 0;
+  best = Math.max(best, score);
+  try { localStorage.setItem("sld-type-best-" + mode, best); } catch (e) {}
+  result = "Game over\nScore " + score + "\n" + wpm + " words per minute\n" + accuracy + "% correct keys\nTap the box to play again";
+  wordBox.textContent = ""; input.value = ""; input.blur();
+}
+
+for (const b of document.querySelectorAll("#modes button"))
+  b.addEventListener("click", () => {
+    mode = b.dataset.mode; loadBest();
+    document.querySelectorAll("#modes button").forEach(o => o.setAttribute("aria-pressed", o === b));
+    running = false; overAt = 0; input.focus(); start();
+  });
+input.addEventListener("focus", start);
+input.addEventListener("click", start);
+stage.addEventListener("click", () => { input.focus(); start(); });
+input.addEventListener("input", () => {
+  if (!running) return;
+  const v = input.value.trim().toLowerCase();
+  if (input.value.length > prevLen) { keys++; if (word.startsWith(v)) hits++; }
+  prevLen = input.value.length;
+  if (v === word) zap(); else showWord();
+});
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+
+// Space clouds
+function cloud(color, size, x, y, z, opacity = .35) {
+  const m = glowMat(color); m.fog = false; m.opacity = opacity;
+  const s = new THREE.Sprite(m); s.position.set(x, y, z); s.scale.set(size, size, 1); scene.add(s); return s;
+}
+cloud(0xff3fa4, 50, -22, 8, -75); cloud(0x2fd6ff, 45, 24, 12, -75); cloud(0x8b4dff, 60, 2, 20, -80);
+glow(glowMat(0x8b4dff), 4.5, rock);
+
+// Coloured sparks for fireworks and the rocket trail
+const sparkMats = [0x2ff3ff, 0xff4fd8, 0xffd23f, 0x5dff9b, 0xff8a20].map(c => glowMat(c));
+const sparks = [], trailPos = new THREE.Vector3();
+function spark(pos, vx, vy, vz, life, size, material) {
+  const s = new THREE.Sprite(material || sparkMats[Math.floor(Math.random() * 5)]);
+  s.position.copy(pos); s.scale.set(size, size, 1); scene.add(s);
+  sparks.push({ s, v: new THREE.Vector3(vx, vy, vz), life, max: life, size });
+}
+function burst(pos) {
+  for (let i = 0; i < 45; i++) spark(pos, (Math.random() - .5) * 16, (Math.random() - .3) * 14, (Math.random() - .5) * 16, .9, 1);
+}
+const comet = cloud(0xffffff, 1, 40, 20, -60, .9);
+comet.scale.set(8, .6, 1); comet.material.rotation = .27;
+function beautify(dt) {
+  trailPos.set(rocket.position.x + (Math.random() - .5) * .3, 0, 1.8);
+  spark(trailPos, 0, 0, 6, .4, .7, sparkMats[4]);
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i]; p.life -= dt;
+    if (p.life <= 0) { scene.remove(p.s); sparks.splice(i, 1); continue; }
+    p.s.position.addScaledVector(p.v, dt);
+    const k = p.size * p.life / p.max; p.s.scale.set(k, k, 1);
+  }
+  comet.position.x -= dt * 22; comet.position.y -= dt * 6;
+  if (comet.position.x < -60) comet.position.set(50, 16 + Math.random() * 10, -60);
+}
+
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
+  dashes.forEach(d => { d.position.z += dt * 14; if (d.position.z > 8) d.position.z -= 100; });
+  if (running) {
+    rock.position.z += dt * 50 / travel;
+    rock.rotation.x += dt; rock.rotation.y += dt;
+    rocket.position.x += ((lane - 1) * 2.4 - rocket.position.x) * Math.min(1, dt * 5);
+    if (rock.position.z > -1.5) miss();
+  }
+  fx = Math.max(0, fx - dt);
+  boom.visible = fx > 0; beam.visible = fx > 0 && beam.userData.on === true;
+  boom.scale.setScalar(1 + (.35 - fx) * 14);
+  flame.scale.y = .8 + Math.random() * .4;
+  beautify(dt);
+  document.getElementById("score").textContent = running ? "Score " + score + "   " + "♥".repeat(lives) : "Best " + best;
+  msg.textContent = running ? "" : (played ? result : "Type the word to\nshoot the rock!\nTap the box to start");
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
